@@ -25,6 +25,26 @@ describe('roulette app', () => {
     expect(document.documentElement).toHaveAttribute('lang', 'pt-BR')
   })
 
+  it('toggles between light and dark themes with the matching icon', () => {
+    const { container } = render(<App />)
+    const themeButton = screen.getByRole('button', { name: 'Ativar modo escuro' })
+
+    expect(container.querySelector('.language-toggle').nextElementSibling).toBe(themeButton)
+    expect(themeButton).toHaveAttribute('aria-pressed', 'false')
+    expect(themeButton.querySelector('svg')).toHaveAttribute('data-icon', 'moon')
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light')
+
+    fireEvent.click(themeButton)
+    const lightModeButton = screen.getByRole('button', { name: 'Ativar modo claro' })
+    expect(lightModeButton).toHaveAttribute('aria-pressed', 'true')
+    expect(lightModeButton.querySelector('svg')).toHaveAttribute('data-icon', 'sun')
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+
+    fireEvent.click(lightModeButton)
+    expect(screen.getByRole('button', { name: 'Ativar modo escuro' })).toHaveAttribute('aria-pressed', 'false')
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light')
+  })
+
   it('adds, displays, and removes choices', () => {
     render(<App />)
     const input = screen.getByLabelText('Adicionar uma opção')

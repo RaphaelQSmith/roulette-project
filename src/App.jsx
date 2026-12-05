@@ -14,6 +14,8 @@ const translations = {
     language: 'Idioma',
     portuguese: 'Português do Brasil',
     english: 'Inglês',
+    enableDarkMode: 'Ativar modo escuro',
+    enableLightMode: 'Ativar modo claro',
     choicesEyebrow: 'Suas opções',
     heading: 'O que vamos escolher?',
     addOption: 'Adicionar uma opção',
@@ -41,6 +43,8 @@ const translations = {
     language: 'Language',
     portuguese: 'Brazilian Portuguese',
     english: 'English',
+    enableDarkMode: 'Enable dark mode',
+    enableLightMode: 'Enable light mode',
     choicesEyebrow: 'Your choices',
     heading: 'What should we pick?',
     addOption: 'Add an option',
@@ -62,7 +66,7 @@ const translations = {
 }
 
 function makeWheelBackground(count) {
-  if (!count) return '#ecebe6'
+  if (!count) return 'var(--soft-bg)'
   const step = 360 / count
   const stops = Array.from({ length: count }, (_, index) => {
     const start = index * step
@@ -90,6 +94,7 @@ function makeSliceClipPath(index, count) {
 
 export default function App() {
   const [language, setLanguage] = useState('pt-BR')
+  const [theme, setTheme] = useState('light')
   const [choices, setChoices] = useState(['Pizza', 'Tacos', 'Sushi'])
   const [draft, setDraft] = useState('')
   const [warning, setWarning] = useState('')
@@ -108,6 +113,11 @@ export default function App() {
     document.documentElement.lang = language
     document.title = copy.pageTitle
   }, [copy.pageTitle, language])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+  }, [theme])
 
   useEffect(() => {
     const wheel = wheelRef.current
@@ -212,7 +222,7 @@ export default function App() {
     <main className="app-shell">
       <header className="brand">
         <span className="brand-mark" aria-hidden="true">R</span>
-        <span>{copy.brand}</span>
+        <span className="brand-title">{copy.brand}</span>
         <div className="language-toggle" role="group" aria-label={copy.language}>
           <button
             type="button"
@@ -233,6 +243,24 @@ export default function App() {
             EN
           </button>
         </div>
+        <button
+          type="button"
+          className="theme-toggle"
+          aria-label={theme === 'light' ? copy.enableDarkMode : copy.enableLightMode}
+          aria-pressed={theme === 'dark'}
+          onClick={() => setTheme((current) => current === 'light' ? 'dark' : 'light')}
+        >
+          {theme === 'light' ? (
+            <svg aria-hidden="true" viewBox="0 0 24 24" data-icon="moon">
+              <path d="M20.9 13.1A9 9 0 0 1 10.9 3.1a9 9 0 1 0 10 10Z" />
+            </svg>
+          ) : (
+            <svg aria-hidden="true" viewBox="0 0 24 24" data-icon="sun">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+            </svg>
+          )}
+        </button>
       </header>
 
       <section className="game-layout" aria-label={copy.pickerLabel}>
