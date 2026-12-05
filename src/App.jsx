@@ -1,0 +1,349 @@
+import { useEffect, useRef, useState } from 'react'
+import { getLabelFontSize, getTargetRotation, getWinnerIndex } from './roulette'
+import { createSpinSound } from './spinSound'
+
+const palette = ['#E8A87C', '#D4A5A5', '#A7C7A3', '#8FB3C9', '#B8A7D6', '#E8C878', '#9CC7BB', '#D9A59B']
+const spinDurationMs = 10000
+const translations = {
+  'pt-BR': {
+    pageTitle: 'Roleta',
+    brand: 'Roleta',
+    pickerLabel: 'Roleta de escolhas',
+    emptyWheel: 'Roleta vazia',
+    wheelLabel: (count) => `Roleta com ${count} opções`,
+    language: 'Idioma',
+    portuguese: 'Português do Brasil',
+    english: 'Inglês',
+    choicesEyebrow: 'Suas opções',
+    heading: 'O que vamos escolher?',
+    addOption: 'Adicionar uma opção',
+    choicePlaceholder: 'Digite uma opção',
+    addChoice: 'Adicionar opção',
+    blankChoiceWarning: 'Digite uma opção antes de adicionar.',
+    tooFewChoicesWarning: 'Adicione pelo menos duas opções para girar.',
+    soundUnsupportedWarning: 'O som da roleta não é compatível com este navegador.',
+    soundFailedWarning: 'Não foi possível reproduzir o som da roleta.',
+    currentChoices: 'Opções atuais',
+    removeChoice: (choice) => `Remover ${choice}`,
+    spin: 'Girar a roleta',
+    spinning: 'Girando…',
+    soundOn: 'Som: ligado',
+    soundOff: 'Som: desligado',
+    winner: 'Vencedor',
+    ready: 'Pronto para escolher',
+  },
+  en: {
+    pageTitle: 'Roulette',
+    brand: 'Roulette',
+    pickerLabel: 'Roulette picker',
+    emptyWheel: 'Empty wheel',
+    wheelLabel: (count) => `Wheel with ${count} choices`,
+    language: 'Language',
+    portuguese: 'Brazilian Portuguese',
+    english: 'English',
+    choicesEyebrow: 'Your choices',
+    heading: 'What should we pick?',
+    addOption: 'Add an option',
+    choicePlaceholder: 'Type a choice',
+    addChoice: 'Add choice',
+    blankChoiceWarning: 'Enter a choice before adding it.',
+    tooFewChoicesWarning: 'Add at least two choices to spin.',
+    soundUnsupportedWarning: 'Spinning sound is not supported in this browser.',
+    soundFailedWarning: 'Unable to play the spinning sound.',
+    currentChoices: 'Current choices',
+    removeChoice: (choice) => `Remove ${choice}`,
+    spin: 'Spin the wheel',
+    spinning: 'Spinning…',
+    soundOn: 'Sound: On',
+    soundOff: 'Sound: Off',
+    winner: 'Winner',
+    ready: 'Ready to choose',
+  },
+}
+
+function makeWheelBackground(count) {
+  if (!count) return '#ecebe6'
+  const step = 360 / count
+  const stops = Array.from({ length: count }, (_, index) => {
+    const start = index * step
+    const end = (index + 1) * step
+    return `${palette[index % palette.length]} ${start}deg ${end}deg`
+  })
+  return `conic-gradient(from -90deg, ${stops.join(', ')})`
+}
+
+function makeSliceClipPath(index, count) {
+  const step = 360 / count
+  const start = -90 + index * step
+  const points = ['50% 50%']
+  const segments = Math.max(2, Math.ceil(step / 8))
+
+  for (let segment = 0; segment <= segments; segment += 1) {
+    const angle = (start + (step * segment) / segments) * (Math.PI / 180)
+    const x = 50 + 50 * Math.sin(angle)
+    const y = 50 - 50 * Math.cos(angle)
+    points.push(`${x.toFixed(2)}% ${y.toFixed(2)}%`)
+  }
+
+  return `polygon(${points.join(', ')})`
+}
+
+export default function App() {
+  const [language, setLanguage] = useState('pt-BR')
+  const [choices, setChoices] = useState(['Pizza', 'Tacos', 'Sushi'])
+  const [draft, setDraft] = useState('')
+  const [warning, setWarning] = useState('')
+  const [winner, setWinner] = useState('')
+  const [rotation, setRotation] = useState(0)
+  const [spinning, setSpinning] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(true)
+  const spinLock = useRef(false)
+  const wheelRef = useRef(null)
+  const audioContextRef = useRef(null)
+  const activeSoundRef = useRef(null)
+  const [wheelDiameter, setWheelDiameter] = useState(320)
+  const copy = translations[language]
+
+  useEffect(() => {
+    document.documentElement.lang = language
+    document.title = copy.pageTitle
+  }, [copy.pageTitle, language])
+
+  useEffect(() => {
+    const wheel = wheelRef.current
+    if (!wheel) return undefined
+
+    const updateWheelSize = () => setWheelDiameter(wheel.clientWidth || 320)
+    updateWheelSize()
+
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', updateWheelSize)
+      return () => window.removeEventListener('resize', updateWheelSize)
+    }
+
+    const observer = new ResizeObserver(updateWheelSize)
+    observer.observe(wheel)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => () => {
+    const context = audioContextRef.current
+    if (context && context.state !== 'closed') {
+      void context.close().catch((error) => {
+        console.error('Unable to close wheel audio context', error)
+      })
+    }
+  }, [])
+
+  function startSpinSound() {
+    if (!soundEnabled) return
+    if (typeof window.AudioContext === 'undefined') {
+      setWarning(copy.soundUnsupportedWarning)
+      return
+    }
+
+    try {
+      if (!audioContextRef.current) {
+        audioContextRef.current = new window.AudioContext()
+      }
+
+      const context = audioContextRef.current
+      activeSoundRef.current?.setVolume(0)
+      activeSoundRef.current = createSpinSound(context, spinDurationMs)
+      if (context.state === 'suspended') {
+        void context.resume().catch((error) => {
+          console.error('Unable to resume wheel audio context', error)
+          setWarning(copy.soundFailedWarning)
+        })
+      }
+    } catch (error) {
+      console.error('Unable to play the spinning sound', error)
+      setWarning(copy.soundFailedWarning)
+    }
+  }
+
+  function addChoice(event) {
+    event.preventDefault()
+    const value = draft.trim()
+    if (!value) {
+      setWarning(copy.blankChoiceWarning)
+      return
+    }
+    setChoices((current) => [...current, value])
+    setDraft('')
+    setWarning('')
+    setWinner('')
+  }
+
+  function removeChoice(index) {
+    setChoices((current) => current.filter((_, choiceIndex) => choiceIndex !== index))
+    setWarning('')
+    setWinner('')
+  }
+
+  function spin() {
+    if (spinLock.current) return
+    if (choices.length < 2) {
+      setWarning(copy.tooFewChoicesWarning)
+      setWinner('')
+      return
+    }
+
+    const winnerIndex = getWinnerIndex(choices.length)
+    const nextWinner = choices[winnerIndex]
+    spinLock.current = true
+    setSpinning(true)
+    setWarning('')
+    setWinner('')
+    setRotation((current) => getTargetRotation(current, choices.length, winnerIndex))
+    startSpinSound()
+
+    window.setTimeout(() => {
+      setWinner(nextWinner)
+      setSpinning(false)
+      spinLock.current = false
+    }, spinDurationMs)
+  }
+
+  const wheelBackground = makeWheelBackground(choices.length)
+  const step = choices.length ? 360 / choices.length : 360
+
+  return (
+    <main className="app-shell">
+      <header className="brand">
+        <span className="brand-mark" aria-hidden="true">R</span>
+        <span>{copy.brand}</span>
+        <div className="language-toggle" role="group" aria-label={copy.language}>
+          <button
+            type="button"
+            lang="pt-BR"
+            aria-label={copy.portuguese}
+            aria-pressed={language === 'pt-BR'}
+            onClick={() => setLanguage('pt-BR')}
+          >
+            PT-BR
+          </button>
+          <button
+            type="button"
+            lang="en"
+            aria-label={copy.english}
+            aria-pressed={language === 'en'}
+            onClick={() => setLanguage('en')}
+          >
+            EN
+          </button>
+        </div>
+      </header>
+
+      <section className="game-layout" aria-label={copy.pickerLabel}>
+        <div className="wheel-column">
+          <div className="wheel-stage">
+            <div className="pointer" aria-hidden="true" />
+            <div
+              ref={wheelRef}
+              className="wheel"
+              style={{
+                background: wheelBackground,
+                transform: `rotate(${rotation}deg)`,
+                '--spin-duration': `${spinDurationMs}ms`,
+              }}
+              aria-label={choices.length ? copy.wheelLabel(choices.length) : copy.emptyWheel}
+            >
+              {choices.map((choice, index) => {
+                const angle = index * step + step / 2 - 180
+                return (
+                  <span
+                    className="wheel-label-slice"
+                    key={`${choice}-${index}`}
+                    style={{ clipPath: makeSliceClipPath(index, choices.length) }}
+                  >
+                    <span
+                      className="wheel-label"
+                      style={{
+                        transform: `rotate(${angle}deg) translateY(-50%)`,
+                        fontSize: `${getLabelFontSize(choice, choices.length, wheelDiameter)}px`,
+                      }}
+                    >
+                      <span>{choice}</span>
+                    </span>
+                  </span>
+                )
+              })}
+              <span className="wheel-hub" aria-hidden="true" />
+            </div>
+          </div>
+
+          <div className="wheel-controls">
+            <button type="button" className="spin-button" onClick={spin} disabled={spinning}>
+              {spinning ? copy.spinning : copy.spin}
+            </button>
+            <button
+              type="button"
+              className="sound-toggle"
+              aria-pressed={soundEnabled}
+              onClick={() => {
+                const nextSoundEnabled = !soundEnabled
+                setSoundEnabled(nextSoundEnabled)
+                activeSoundRef.current?.setVolume(nextSoundEnabled ? 1 : 0)
+              }}
+            >
+              {soundEnabled ? copy.soundOn : copy.soundOff}
+            </button>
+            <div className="winner-region" aria-live="polite" aria-atomic="true">
+              {winner ? (
+                <p><span>{copy.winner}</span><strong key={winner} className="winner-name">{winner}</strong></p>
+              ) : (
+                <p className="spin-prompt">{spinning ? copy.spinning : copy.ready}</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <aside className="options-panel">
+          <div className="panel-heading">
+            <div>
+              <p className="eyebrow">{copy.choicesEyebrow}</p>
+              <h1>{copy.heading}</h1>
+            </div>
+            <span className="choice-count">{choices.length}</span>
+          </div>
+
+          <form onSubmit={addChoice} className="add-form">
+            <label htmlFor="choice-input">{copy.addOption}</label>
+            <div className="input-row">
+              <input
+                id="choice-input"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                placeholder={copy.choicePlaceholder}
+                autoComplete="off"
+              />
+              <button type="submit" className="add-button" aria-label={copy.addChoice}>+</button>
+            </div>
+          </form>
+
+          {warning && <p className="warning" role="alert">{warning}</p>}
+
+          <ul className="choice-list" aria-label={copy.currentChoices}>
+            {choices.map((choice, index) => (
+              <li key={`${choice}-${index}`}>
+                <span className="choice-dot" style={{ background: palette[index % palette.length] }} />
+                <span className="choice-name">{choice}</span>
+                <button
+                  type="button"
+                  className="remove-button"
+                  onClick={() => removeChoice(index)}
+                  aria-label={copy.removeChoice(choice)}
+                  disabled={spinning}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+
+        </aside>
+      </section>
+    </main>
+  )
+}
