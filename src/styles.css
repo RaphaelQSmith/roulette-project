@@ -63,6 +63,11 @@ button:focus-visible, input:focus-visible {
   outline-offset: 2px;
 }
 
+.wheel:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
 .app-shell {
   min-height: 100vh;
   max-width: 1180px;
@@ -179,6 +184,7 @@ button:focus-visible, input:focus-visible {
   position: relative;
   width: 100%;
   height: 100%;
+  cursor: pointer;
   border: 9px solid var(--wheel-border);
   border-radius: 50%;
   transition: transform var(--spin-duration) cubic-bezier(.12,.72,.12,1);
@@ -307,43 +313,6 @@ button:focus-visible, input:focus-visible {
   border-radius: 20px;
   padding: 28px;
   box-shadow: 0 16px 40px rgba(74, 70, 59, 0.07);
-}
-
-.panel-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.eyebrow {
-  margin: 0 0 5px;
-  color: var(--subtle);
-  font-size: 12px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: .12em;
-}
-
-h1 {
-  margin: 0;
-  font-family: 'Manrope', sans-serif;
-  font-size: clamp(20px, 2vw, 26px);
-  line-height: 1.2;
-}
-
-.choice-count {
-  flex: none;
-  display: grid;
-  place-items: center;
-  min-width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--soft-bg);
-  color: var(--muted);
-  font-weight: 700;
-  font-size: 13px;
 }
 
 .add-form label {

@@ -11,13 +11,12 @@ const translations = {
     pickerLabel: 'Roleta de escolhas',
     emptyWheel: 'Roleta vazia',
     wheelLabel: (count) => `Roleta com ${count} opções`,
+    spinWheelLabel: (count) => `Clique para girar a roleta com ${count} opções`,
     language: 'Idioma',
     portuguese: 'Português do Brasil',
     english: 'Inglês',
     enableDarkMode: 'Ativar modo escuro',
     enableLightMode: 'Ativar modo claro',
-    choicesEyebrow: 'Suas opções',
-    heading: 'O que vamos escolher?',
     addOption: 'Adicionar uma opção',
     choicePlaceholder: 'Digite uma opção',
     addChoice: 'Adicionar opção',
@@ -40,13 +39,12 @@ const translations = {
     pickerLabel: 'Roulette picker',
     emptyWheel: 'Empty wheel',
     wheelLabel: (count) => `Wheel with ${count} choices`,
+    spinWheelLabel: (count) => `Click to spin the wheel with ${count} choices`,
     language: 'Language',
     portuguese: 'Brazilian Portuguese',
     english: 'English',
     enableDarkMode: 'Enable dark mode',
     enableLightMode: 'Enable light mode',
-    choicesEyebrow: 'Your choices',
-    heading: 'What should we pick?',
     addOption: 'Add an option',
     choicePlaceholder: 'Type a choice',
     addChoice: 'Add choice',
@@ -215,6 +213,13 @@ export default function App() {
     }, spinDurationMs)
   }
 
+  function handleWheelKeyDown(event) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      spin()
+    }
+  }
+
   const wheelBackground = makeWheelBackground(choices.length)
   const step = choices.length ? 360 / choices.length : 360
 
@@ -270,12 +275,17 @@ export default function App() {
             <div
               ref={wheelRef}
               className="wheel"
+              role="button"
+              tabIndex={0}
+              aria-label={choices.length ? copy.spinWheelLabel(choices.length) : copy.emptyWheel}
+              aria-disabled={spinning}
+              onClick={spin}
+              onKeyDown={handleWheelKeyDown}
               style={{
                 background: wheelBackground,
                 transform: `rotate(${rotation}deg)`,
                 '--spin-duration': `${spinDurationMs}ms`,
               }}
-              aria-label={choices.length ? copy.wheelLabel(choices.length) : copy.emptyWheel}
             >
               {choices.map((choice, index) => {
                 const angle = index * step + step / 2 - 180
@@ -328,14 +338,6 @@ export default function App() {
         </div>
 
         <aside className="options-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">{copy.choicesEyebrow}</p>
-              <h1>{copy.heading}</h1>
-            </div>
-            <span className="choice-count">{choices.length}</span>
-          </div>
-
           <form onSubmit={addChoice} className="add-form">
             <label htmlFor="choice-input">{copy.addOption}</label>
             <div className="input-row">

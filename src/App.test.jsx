@@ -10,18 +10,18 @@ describe('roulette app', () => {
   it('defaults to Brazilian Portuguese and lets users switch languages', () => {
     render(<App />)
 
-    expect(screen.getByRole('heading', { name: 'O que vamos escolher?' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Adicionar uma opção')).toBeInTheDocument()
     expect(document.documentElement).toHaveAttribute('lang', 'pt-BR')
     expect(document.title).toBe('Roleta')
 
     fireEvent.click(screen.getByRole('button', { name: 'Inglês' }))
-    expect(screen.getByRole('heading', { name: 'What should we pick?' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Add an option')).toBeInTheDocument()
     expect(document.documentElement).toHaveAttribute('lang', 'en')
     fireEvent.click(screen.getByRole('button', { name: 'Add choice' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a choice')
 
     fireEvent.click(screen.getByRole('button', { name: 'Brazilian Portuguese' }))
-    expect(screen.getByRole('heading', { name: 'O que vamos escolher?' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Adicionar uma opção')).toBeInTheDocument()
     expect(document.documentElement).toHaveAttribute('lang', 'pt-BR')
   })
 
@@ -77,6 +77,27 @@ describe('roulette app', () => {
 
     expect(spinButton.closest('.wheel-column')).not.toBeNull()
     expect(spinButton.closest('.options-panel')).toBeNull()
+  })
+
+  it('starts a spin when the wheel is clicked or activated from the keyboard', () => {
+    vi.useFakeTimers()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Som: ligado' }))
+    const wheel = screen.getByRole('button', { name: 'Clique para girar a roleta com 3 opções' })
+    const spinButton = screen.getByRole('button', { name: 'Girar a roleta' })
+
+    fireEvent.click(wheel)
+    expect(wheel).toHaveAttribute('aria-disabled', 'true')
+    expect(spinButton).toBeDisabled()
+
+    act(() => vi.advanceTimersByTime(10000))
+    expect(wheel).toHaveAttribute('aria-disabled', 'false')
+    expect(spinButton).toBeEnabled()
+
+    fireEvent.keyDown(wheel, { key: ' ', code: 'Space' })
+    expect(wheel).toHaveAttribute('aria-disabled', 'true')
+    expect(spinButton).toBeDisabled()
+    act(() => vi.advanceTimersByTime(10000))
   })
 
   it('lets users toggle spinning sounds', () => {
