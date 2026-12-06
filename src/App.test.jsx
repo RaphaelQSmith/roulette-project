@@ -79,6 +79,14 @@ describe('roulette app', () => {
     expect(spinButton.closest('.options-panel')).toBeNull()
   })
 
+  it('places the picked choices panel to the right of the options panel in document order', () => {
+    const { container } = render(<App />)
+    const optionsPanel = container.querySelector('.options-panel')
+    const pickedPanel = container.querySelector('.picked-panel')
+
+    expect(optionsPanel.nextElementSibling).toBe(pickedPanel)
+  })
+
   it('starts a spin when the wheel is clicked or activated from the keyboard', () => {
     vi.useFakeTimers()
     render(<App />)
@@ -93,11 +101,13 @@ describe('roulette app', () => {
     act(() => vi.advanceTimersByTime(10000))
     expect(wheel).toHaveAttribute('aria-disabled', 'false')
     expect(spinButton).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
 
     fireEvent.keyDown(wheel, { key: ' ', code: 'Space' })
     expect(wheel).toHaveAttribute('aria-disabled', 'true')
     expect(spinButton).toBeDisabled()
     act(() => vi.advanceTimersByTime(10000))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('lets users toggle spinning sounds', () => {
@@ -109,12 +119,13 @@ describe('roulette app', () => {
     expect(screen.getByRole('button', { name: 'Som: desligado' })).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('warns when fewer than two choices remain', () => {
+  it('disables spinning when there are no remaining choices', () => {
     render(<App />)
     fireEvent.click(screen.getByRole('button', { name: 'Remover Pizza' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remover Tacos' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Girar a roleta' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('pelo menos duas')
+    fireEvent.click(screen.getByRole('button', { name: 'Remover Sushi' }))
+    expect(screen.getByRole('button', { name: 'Girar a roleta' })).toBeDisabled()
+    expect(screen.getByText('Todas as opções foram escolhidas.')).toBeInTheDocument()
   })
 
   it('shows the winner only after the ten-second spin', () => {
@@ -128,5 +139,49 @@ describe('roulette app', () => {
 
     act(() => vi.advanceTimersByTime(1))
     expect(screen.getByText('Vencedor')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveTextContent('Vencedor:')
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeInTheDocument()
+  })
+
+  it('localizes the winner popup and dismisses it with Continue', () => {
+    vi.useFakeTimers()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Som: ligado' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Girar a roleta' }))
+    act(() => vi.advanceTimersByTime(10000))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Vencedor:')
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inglês' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Spin the wheel' }))
+    act(() => vi.advanceTimersByTime(10000))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Winner:')
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
+  })
+
+  it('removes each picked choice and records the selection order through the final option', () => {
+    vi.useFakeTimers()
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: 'Som: ligado' }))
+    const spinButton = screen.getByRole('button', { name: 'Girar a roleta' })
+    const currentChoices = screen.getByRole('list', { name: 'Opções atuais' })
+    const pickedPanel = screen.getByRole('complementary', { name: 'Vencedores' })
+
+    for (let index = 0; index < 3; index += 1) {
+      fireEvent.click(spinButton)
+      act(() => vi.advanceTimersByTime(10000))
+
+      const winner = screen.getByText('Vencedor').nextElementSibling.textContent
+      expect(currentChoices).not.toHaveTextContent(winner)
+      const pickedEntry = pickedPanel.querySelectorAll('li')[index]
+      expect(pickedEntry.querySelector('.picked-number')).toHaveTextContent(String(index + 1))
+      expect(pickedEntry.querySelector('.choice-name')).toHaveTextContent(winner)
+      fireEvent.click(screen.getByRole('button', { name: 'Continuar' }))
+    }
+
+    expect(currentChoices.querySelectorAll('li')).toHaveLength(0)
+    expect(spinButton).toBeDisabled()
+    expect(screen.getByText('Todas as opções foram escolhidas.')).toBeInTheDocument()
   })
 })

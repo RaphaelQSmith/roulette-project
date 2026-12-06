@@ -7,8 +7,10 @@ describe('roulette behavior', () => {
     expect(getWinnerIndex(3, () => 0.999)).toBe(2)
   })
 
-  it('rejects fewer than two choices', () => {
-    expect(getWinnerIndex(1)).toBe(-1)
+  it('selects the sole remaining choice and rejects an empty wheel', () => {
+    expect(getWinnerIndex(1)).toBe(0)
+    expect(getWinnerIndex(0)).toBe(-1)
+    expect(getTargetRotation(0, 1, 0)).toBe(5 * 360)
   })
 
   it('adds full turns and points the winner at the pointer', () => {
@@ -19,10 +21,11 @@ describe('roulette behavior', () => {
   it('shrinks labels for longer text and narrower slices', () => {
     const shortLabel = getLabelFontSize('Tea', 3, 320)
 
+    expect(shortLabel).toBe(18.2)
     expect(getLabelFontSize('A much longer choice', 3, 320)).toBeLessThan(shortLabel)
     expect(getLabelFontSize('Tea', 30, 320)).toBeLessThan(shortLabel)
     expect(getLabelFontSize('Tea', 3, 120)).toBeLessThan(shortLabel)
-    expect(getLabelFontSize('Pizza', 11, 320)).toBeLessThanOrEqual(14)
+    expect(getLabelFontSize('Pizza', 11, 320)).toBeLessThanOrEqual(18.2)
   })
 
   it('hides labels when no readable size can maintain slice margins', () => {

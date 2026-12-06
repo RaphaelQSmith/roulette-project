@@ -161,13 +161,14 @@ button:focus-visible, input:focus-visible {
 
 .game-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.75fr);
-  gap: clamp(28px, 5vw, 72px);
+  grid-template-columns: minmax(0, 1.85fr) minmax(250px, 0.85fr) minmax(160px, 0.595fr);
+  grid-template-areas: "wheel options picked";
+  gap: clamp(16px, 2.4vw, 36px);
   align-items: center;
   min-height: calc(100vh - 116px);
 }
 
-.wheel-column { min-width: 0; }
+.wheel-column { grid-area: wheel; min-width: 0; }
 
 .wheel-stage {
   position: relative;
@@ -308,12 +309,113 @@ button:focus-visible, input:focus-visible {
 .spin-prompt { color: var(--subtle); font-size: 15px; }
 
 .options-panel {
+  grid-area: options;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
   padding: 28px;
   box-shadow: 0 16px 40px rgba(74, 70, 59, 0.07);
 }
+
+.picked-panel {
+  grid-area: picked;
+  min-width: 0;
+  align-self: center;
+  padding: 18px 14px;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 16px 40px rgba(74, 70, 59, 0.07);
+}
+
+.picked-panel h2 {
+  margin: 0 0 14px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.picked-list {
+  display: grid;
+  gap: 8px;
+  max-height: 60vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.picked-list li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.picked-number {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--soft-bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.picked-empty {
+  margin: 0;
+  color: var(--subtle);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.winner-dialog-backdrop {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 18, 14, 0.58);
+  backdrop-filter: blur(4px);
+}
+
+.winner-dialog {
+  width: min(100%, 420px);
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface-solid);
+  color: var(--text);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+  text-align: center;
+}
+
+.winner-dialog h2 {
+  margin: 0 0 24px;
+  font-family: 'Manrope', sans-serif;
+  font-size: clamp(22px, 4vw, 30px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.continue-button {
+  min-width: 150px;
+  min-height: 46px;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.continue-button:hover { background: var(--accent-hover); }
 
 .add-form label {
   display: block;
@@ -421,11 +523,12 @@ button:focus-visible, input:focus-visible {
 .sound-toggle:hover { color: var(--accent); }
 .sound-toggle[aria-pressed="false"] { color: var(--subtle); }
 
-@media (max-width: 760px) {
+@media (max-width: 960px) {
   .app-shell { padding: 18px 18px 34px; }
   .brand { height: 38px; }
   .game-layout {
     grid-template-columns: 1fr;
+    grid-template-areas: "wheel" "options" "picked";
     gap: 12px;
     min-height: auto;
   }
@@ -434,7 +537,9 @@ button:focus-visible, input:focus-visible {
     padding: 8px;
   }
   .options-panel { padding: 20px; }
+  .picked-panel { padding: 18px 16px; }
   .choice-list { max-height: 220px; }
+  .picked-list { max-height: 220px; }
 }
 
 @media (max-width: 390px) {

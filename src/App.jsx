@@ -10,8 +10,12 @@ const translations = {
     brand: 'Roleta',
     pickerLabel: 'Roleta de escolhas',
     emptyWheel: 'Roleta vazia',
-    wheelLabel: (count) => `Roleta com ${count} opções`,
     spinWheelLabel: (count) => `Clique para girar a roleta com ${count} opções`,
+    pickedChoices: 'Vencedores',
+    noPickedChoices: 'As opções escolhidas aparecerão aqui.',
+    noChoices: 'Todas as opções foram escolhidas.',
+    winnerAnnouncement: (name) => `Vencedor: “${name}”`,
+    continue: 'Continuar',
     language: 'Idioma',
     portuguese: 'Português do Brasil',
     english: 'Inglês',
@@ -21,7 +25,6 @@ const translations = {
     choicePlaceholder: 'Digite uma opção',
     addChoice: 'Adicionar opção',
     blankChoiceWarning: 'Digite uma opção antes de adicionar.',
-    tooFewChoicesWarning: 'Adicione pelo menos duas opções para girar.',
     soundUnsupportedWarning: 'O som da roleta não é compatível com este navegador.',
     soundFailedWarning: 'Não foi possível reproduzir o som da roleta.',
     currentChoices: 'Opções atuais',
@@ -38,8 +41,12 @@ const translations = {
     brand: 'Roulette',
     pickerLabel: 'Roulette picker',
     emptyWheel: 'Empty wheel',
-    wheelLabel: (count) => `Wheel with ${count} choices`,
     spinWheelLabel: (count) => `Click to spin the wheel with ${count} choices`,
+    pickedChoices: 'Winners',
+    noPickedChoices: 'Picked choices will appear here.',
+    noChoices: 'All choices have been picked.',
+    winnerAnnouncement: (name) => `Winner: “${name}”`,
+    continue: 'Continue',
     language: 'Language',
     portuguese: 'Brazilian Portuguese',
     english: 'English',
@@ -49,7 +56,6 @@ const translations = {
     choicePlaceholder: 'Type a choice',
     addChoice: 'Add choice',
     blankChoiceWarning: 'Enter a choice before adding it.',
-    tooFewChoicesWarning: 'Add at least two choices to spin.',
     soundUnsupportedWarning: 'Spinning sound is not supported in this browser.',
     soundFailedWarning: 'Unable to play the spinning sound.',
     currentChoices: 'Current choices',
@@ -94,9 +100,11 @@ export default function App() {
   const [language, setLanguage] = useState('pt-BR')
   const [theme, setTheme] = useState('light')
   const [choices, setChoices] = useState(['Pizza', 'Tacos', 'Sushi'])
+  const [pickedChoices, setPickedChoices] = useState([])
   const [draft, setDraft] = useState('')
   const [warning, setWarning] = useState('')
   const [winner, setWinner] = useState('')
+  const [showWinnerDialog, setShowWinnerDialog] = useState(false)
   const [rotation, setRotation] = useState(0)
   const [spinning, setSpinning] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(true)
@@ -191,11 +199,7 @@ export default function App() {
 
   function spin() {
     if (spinLock.current) return
-    if (choices.length < 2) {
-      setWarning(copy.tooFewChoicesWarning)
-      setWinner('')
-      return
-    }
+    if (choices.length === 0) return
 
     const winnerIndex = getWinnerIndex(choices.length)
     const nextWinner = choices[winnerIndex]
@@ -208,6 +212,9 @@ export default function App() {
 
     window.setTimeout(() => {
       setWinner(nextWinner)
+      setChoices((current) => current.filter((_, index) => index !== winnerIndex))
+      setPickedChoices((current) => [...current, nextWinner])
+      setShowWinnerDialog(true)
       setSpinning(false)
       spinLock.current = false
     }, spinDurationMs)
@@ -278,7 +285,7 @@ export default function App() {
               role="button"
               tabIndex={0}
               aria-label={choices.length ? copy.spinWheelLabel(choices.length) : copy.emptyWheel}
-              aria-disabled={spinning}
+              aria-disabled={spinning || choices.length === 0}
               onClick={spin}
               onKeyDown={handleWheelKeyDown}
               style={{
@@ -312,7 +319,7 @@ export default function App() {
           </div>
 
           <div className="wheel-controls">
-            <button type="button" className="spin-button" onClick={spin} disabled={spinning}>
+            <button type="button" className="spin-button" onClick={spin} disabled={spinning || choices.length === 0}>
               {spinning ? copy.spinning : copy.spin}
             </button>
             <button
@@ -329,9 +336,14 @@ export default function App() {
             </button>
             <div className="winner-region" aria-live="polite" aria-atomic="true">
               {winner ? (
-                <p><span>{copy.winner}</span><strong key={winner} className="winner-name">{winner}</strong></p>
+                <>
+                  <p><span>{copy.winner}</span><strong key={winner} className="winner-name">{winner}</strong></p>
+                  {choices.length === 0 && <p className="spin-prompt">{copy.noChoices}</p>}
+                </>
               ) : (
-                <p className="spin-prompt">{spinning ? copy.spinning : copy.ready}</p>
+                <p className="spin-prompt">
+                  {spinning ? copy.spinning : choices.length ? copy.ready : copy.noChoices}
+                </p>
               )}
             </div>
           </div>
@@ -373,7 +385,54 @@ export default function App() {
           </ul>
 
         </aside>
+
+        <aside className="picked-panel" aria-label={copy.pickedChoices}>
+          <h2>{copy.pickedChoices}</h2>
+          {pickedChoices.length ? (
+            <ol className="picked-list">
+              {pickedChoices.map((choice, index) => (
+                <li key={`${choice}-${index}`}>
+                  <span className="picked-number">{index + 1}</span>
+                  <span className="choice-name">{choice}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="picked-empty">{copy.noPickedChoices}</p>
+          )}
+        </aside>
       </section>
+
+      {showWinnerDialog && (
+        <div className="winner-dialog-backdrop">
+          <section
+            className="winner-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="winner-dialog-title"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setShowWinnerDialog(false)
+                wheelRef.current?.focus()
+              }
+              if (event.key === 'Tab') event.preventDefault()
+            }}
+          >
+            <h2 id="winner-dialog-title">{copy.winnerAnnouncement(winner)}</h2>
+            <button
+              type="button"
+              className="continue-button"
+              autoFocus
+              onClick={() => {
+                setShowWinnerDialog(false)
+                wheelRef.current?.focus()
+              }}
+            >
+              {copy.continue}
+            </button>
+          </section>
+        </div>
+      )}
     </main>
   )
 }
