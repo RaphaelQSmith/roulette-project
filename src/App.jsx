@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { getLabelFontSize, getTargetRotation, getWinnerIndex } from './roulette'
+import { createRouletteState, parseRouletteFile } from './rouletteFiles'
 import { createSpinSound } from './spinSound'
 
 const palette = ['#E8A87C', '#D4A5A5', '#A7C7A3', '#8FB3C9', '#B8A7D6', '#E8C878', '#9CC7BB', '#D9A59B']
@@ -13,6 +14,11 @@ const translations = {
     spinWheelLabel: (count) => `Clique para girar a roleta com ${count} opções`,
     pickedChoices: 'Vencedores',
     noPickedChoices: 'As opções escolhidas aparecerão aqui.',
+    clearWinners: 'Limpar vencedores',
+    confirmClearWinnersTitle: 'Limpar a lista de vencedores?',
+    confirmClearWinnersMessage: 'Essa ação removerá o histórico de vencedores.',
+    cancel: 'Cancelar',
+    confirmClear: 'Limpar lista',
     noChoices: 'Todas as opções foram escolhidas.',
     winnerAnnouncement: (name) => `Vencedor: “${name}”`,
     continue: 'Continuar',
@@ -25,6 +31,10 @@ const translations = {
     choicePlaceholder: 'Digite uma opção',
     addChoice: 'Adicionar opção',
     blankChoiceWarning: 'Digite uma opção antes de adicionar.',
+    importChoices: 'Importar arquivo',
+    importing: 'Importando…',
+    exportState: 'Salvar estado',
+    importFailed: (reason) => `Não foi possível importar o arquivo: ${reason}`,
     soundUnsupportedWarning: 'O som da roleta não é compatível com este navegador.',
     soundFailedWarning: 'Não foi possível reproduzir o som da roleta.',
     currentChoices: 'Opções atuais',
@@ -44,6 +54,11 @@ const translations = {
     spinWheelLabel: (count) => `Click to spin the wheel with ${count} choices`,
     pickedChoices: 'Winners',
     noPickedChoices: 'Picked choices will appear here.',
+    clearWinners: 'Clear winners',
+    confirmClearWinnersTitle: 'Clear the winners list?',
+    confirmClearWinnersMessage: 'This will remove the winners history.',
+    cancel: 'Cancel',
+    confirmClear: 'Clear list',
     noChoices: 'All choices have been picked.',
     winnerAnnouncement: (name) => `Winner: “${name}”`,
     continue: 'Continue',
@@ -56,6 +71,10 @@ const translations = {
     choicePlaceholder: 'Type a choice',
     addChoice: 'Add choice',
     blankChoiceWarning: 'Enter a choice before adding it.',
+    importChoices: 'Import file',
+    importing: 'Importing…',
+    exportState: 'Save state',
+    importFailed: (reason) => `Could not import file: ${reason}`,
     soundUnsupportedWarning: 'Spinning sound is not supported in this browser.',
     soundFailedWarning: 'Unable to play the spinning sound.',
     currentChoices: 'Current choices',
@@ -101,6 +120,7 @@ export default function App() {
   const [theme, setTheme] = useState('light')
   const [choices, setChoices] = useState(['Pizza', 'Tacos', 'Sushi'])
   const [pickedChoices, setPickedChoices] = useState([])
+  const [showClearWinnersDialog, setShowClearWinnersDialog] = useState(false)
   const [draft, setDraft] = useState('')
   const [warning, setWarning] = useState('')
   const [winner, setWinner] = useState('')
@@ -108,8 +128,11 @@ export default function App() {
   const [rotation, setRotation] = useState(0)
   const [spinning, setSpinning] = useState(false)
   const [soundEnabled, setSoundEnabled] = useState(true)
+  const [importing, setImporting] = useState(false)
   const spinLock = useRef(false)
   const wheelRef = useRef(null)
+  const fileInputRef = useRef(null)
+  const fileOperationLock = useRef(false)
   const audioContextRef = useRef(null)
   const activeSoundRef = useRef(null)
   const [wheelDiameter, setWheelDiameter] = useState(320)
@@ -197,8 +220,44 @@ export default function App() {
     setWinner('')
   }
 
+  async function importChoices(event) {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    fileOperationLock.current = true
+    setImporting(true)
+    try {
+      const state = await parseRouletteFile(file)
+      setChoices(state.choices)
+      setPickedChoices(state.pickedChoices)
+      setWinner('')
+      setShowWinnerDialog(false)
+      setWarning('')
+    } catch (error) {
+      console.error('Unable to import roulette choices', error)
+      setWarning(copy.importFailed(error instanceof Error ? error.message : String(error)))
+    } finally {
+      event.target.value = ''
+      fileOperationLock.current = false
+      setImporting(false)
+    }
+  }
+
+  function exportState() {
+    const state = createRouletteState(choices, pickedChoices)
+    const file = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(file)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `roulette-state-${new Date().toISOString().slice(0, 10)}.json`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
   function spin() {
-    if (spinLock.current) return
+    if (spinLock.current || fileOperationLock.current) return
     if (choices.length === 0) return
 
     const winnerIndex = getWinnerIndex(choices.length)
@@ -285,7 +344,7 @@ export default function App() {
               role="button"
               tabIndex={0}
               aria-label={choices.length ? copy.spinWheelLabel(choices.length) : copy.emptyWheel}
-              aria-disabled={spinning || choices.length === 0}
+              aria-disabled={spinning || importing || choices.length === 0}
               onClick={spin}
               onKeyDown={handleWheelKeyDown}
               style={{
@@ -319,7 +378,12 @@ export default function App() {
           </div>
 
           <div className="wheel-controls">
-            <button type="button" className="spin-button" onClick={spin} disabled={spinning || choices.length === 0}>
+            <button
+              type="button"
+              className="spin-button"
+              onClick={spin}
+              disabled={spinning || importing || choices.length === 0}
+            >
               {spinning ? copy.spinning : copy.spin}
             </button>
             <button
@@ -350,6 +414,27 @@ export default function App() {
         </div>
 
         <aside className="options-panel">
+          <div className="file-actions">
+            <button
+              type="button"
+              className="file-action-button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={spinning || importing}
+            >
+              {importing ? copy.importing : copy.importChoices}
+            </button>
+            <input
+              ref={fileInputRef}
+              className="file-input"
+              type="file"
+              accept=".json,.csv,.xls,.xlsx,application/json,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              aria-label={copy.importChoices}
+              onChange={importChoices}
+            />
+            <button type="button" className="file-action-button" onClick={exportState}>
+              {copy.exportState}
+            </button>
+          </div>
           <form onSubmit={addChoice} className="add-form">
             <label htmlFor="choice-input">{copy.addOption}</label>
             <div className="input-row">
@@ -359,8 +444,9 @@ export default function App() {
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder={copy.choicePlaceholder}
                 autoComplete="off"
+                disabled={spinning || importing}
               />
-              <button type="submit" className="add-button" aria-label={copy.addChoice}>+</button>
+              <button type="submit" className="add-button" aria-label={copy.addChoice} disabled={spinning || importing}>+</button>
             </div>
           </form>
 
@@ -376,7 +462,7 @@ export default function App() {
                   className="remove-button"
                   onClick={() => removeChoice(index)}
                   aria-label={copy.removeChoice(choice)}
-                  disabled={spinning}
+                  disabled={spinning || importing}
                 >
                   ×
                 </button>
@@ -387,7 +473,24 @@ export default function App() {
         </aside>
 
         <aside className="picked-panel" aria-label={copy.pickedChoices}>
-          <h2>{copy.pickedChoices}</h2>
+          <div className="picked-panel-heading">
+            <h2>{copy.pickedChoices}</h2>
+            {pickedChoices.length > 0 && (
+              <button
+                type="button"
+                className="clear-winners-button"
+                aria-label={copy.clearWinners}
+                title={copy.clearWinners}
+                onClick={() => setShowClearWinnersDialog(true)}
+                disabled={spinning || importing}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M3 12a9 9 0 1 0 2.64-6.36L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+              </button>
+            )}
+          </div>
           {pickedChoices.length ? (
             <ol className="picked-list">
               {pickedChoices.map((choice, index) => (
@@ -430,6 +533,44 @@ export default function App() {
             >
               {copy.continue}
             </button>
+          </section>
+        </div>
+      )}
+
+      {showClearWinnersDialog && (
+        <div className="winner-dialog-backdrop">
+          <section
+            className="winner-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clear-winners-dialog-title"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setShowClearWinnersDialog(false)
+              if (event.key === 'Tab') event.preventDefault()
+            }}
+          >
+            <h2 id="clear-winners-dialog-title">{copy.confirmClearWinnersTitle}</h2>
+            <p className="confirm-dialog-message">{copy.confirmClearWinnersMessage}</p>
+            <div className="confirm-dialog-actions">
+              <button
+                type="button"
+                className="cancel-button"
+                autoFocus
+                onClick={() => setShowClearWinnersDialog(false)}
+              >
+                {copy.cancel}
+              </button>
+              <button
+                type="button"
+                className="confirm-clear-button"
+                onClick={() => {
+                  setPickedChoices([])
+                  setShowClearWinnersDialog(false)
+                }}
+              >
+                {copy.confirmClear}
+              </button>
+            </div>
           </section>
         </div>
       )}

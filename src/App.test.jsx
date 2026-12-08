@@ -1,9 +1,21 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+const rouletteFiles = vi.hoisted(() => ({
+  parseRouletteFile: vi.fn(),
+  createRouletteState: vi.fn((choices, pickedChoices) => ({
+    formatVersion: 1,
+    choices,
+    pickedChoices,
+  })),
+}))
+
+vi.mock('./rouletteFiles', () => rouletteFiles)
+
 import App from './App'
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.clearAllMocks()
 })
 
 describe('roulette app', () => {
@@ -55,6 +67,63 @@ describe('roulette app', () => {
     expect(screen.getAllByText('Noodles').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'Remover Noodles' }))
     expect(screen.queryAllByText('Noodles')).toHaveLength(0)
+  })
+
+  it('imports choices and picked history from a selected file', async () => {
+    const { container } = render(<App />)
+    const file = new File(['[]'], 'roulette.json', { type: 'application/json' })
+    rouletteFiles.parseRouletteFile.mockResolvedValue({
+      choices: ['Tea', 'Coffee'],
+      pickedChoices: ['Water'],
+    })
+
+    fireEvent.change(container.querySelector('input[type="file"]'), { target: { files: [file] } })
+
+    await waitFor(() => {
+      expect(screen.getByRole('list', { name: 'Opções atuais' })).toHaveTextContent('Tea')
+    })
+    expect(rouletteFiles.parseRouletteFile).toHaveBeenCalledWith(file)
+    expect(screen.getByRole('complementary', { name: 'Vencedores' })).toHaveTextContent('1Water')
+    expect(screen.getByRole('list', { name: 'Opções atuais' })).not.toHaveTextContent('Pizza')
+  })
+
+  it('shows an import error without replacing the current wheel', async () => {
+    const { container } = render(<App />)
+    rouletteFiles.parseRouletteFile.mockRejectedValue(new Error('Invalid file'))
+    fireEvent.change(container.querySelector('input[type="file"]'), {
+      target: { files: [new File(['broken'], 'bad.json')] },
+    })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível importar o arquivo: Invalid file')
+    expect(screen.getByRole('list', { name: 'Opções atuais' })).toHaveTextContent('Pizza')
+  })
+
+  it('confirms clearing the winners history without changing the remaining choices', async () => {
+    const { container } = render(<App />)
+    rouletteFiles.parseRouletteFile.mockResolvedValue({
+      choices: ['Tea', 'Coffee'],
+      pickedChoices: ['Water', 'Juice'],
+    })
+    fireEvent.change(container.querySelector('input[type="file"]'), {
+      target: { files: [new File(['[]'], 'state.json')] },
+    })
+
+    const clearButton = await screen.findByRole('button', { name: 'Limpar vencedores' })
+    fireEvent.click(clearButton)
+    expect(screen.getByRole('dialog')).toHaveTextContent('Limpar a lista de vencedores?')
+    expect(screen.getByRole('button', { name: 'Limpar lista' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.getByRole('complementary', { name: 'Vencedores' })).toHaveTextContent('Water')
+
+    fireEvent.click(clearButton)
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar lista' }))
+
+    expect(screen.queryByRole('button', { name: 'Limpar vencedores' })).not.toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Vencedores' })).toHaveTextContent(
+      'As opções escolhidas aparecerão aqui.',
+    )
+    expect(screen.getByRole('list', { name: 'Opções atuais' })).toHaveTextContent('Tea')
+    expect(screen.getByRole('list', { name: 'Opções atuais' })).toHaveTextContent('Coffee')
   })
 
   it('validates blank choices', () => {
